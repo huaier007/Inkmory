@@ -1,53 +1,107 @@
 # Inkmory
 
-Flutter application for stylus dictation on Android tablets.
+Flutter 0.2.0 application for handwriting dictation on Android tablets.
 
-## Phase 1
+## Application
 
-- Native stylus-only `MotionEvent` input with pressure-aware strokes
-- Handwriting canvas with ruled-paper background
-- Undo, eraser mode, clear, explicit save, and automatic save on pause/change
-- Local note persistence in `SharedPreferences` as JSON, including point order and pressure
-- Starter English word library with next-word navigation and meanings
-- Android TextToSpeech pronunciation for each target word
-- ML Kit Digital Ink Recognition (`en-US`) with on-demand model download
-- Candidate normalization and exact spelling validation against the current target word
+- Bottom navigation: Words, Plans, Me; Chinese/English UI and five global themes.
+- Import searchable text PDFs, preview and deselect extracted dictionary words,
+  set a daily goal from 1 to 100, and adjust the goal from the active book card.
+- Daily word lists, independently scheduled reviews (1/3/7/14/30 days), mistake
+  and familiar word books, a calendar, weekly unique-word counts and study streaks.
+- Dictation uses the selected system British/American voice with configurable
+  repetitions and post-word intervals. Words blur during playback and recall.
+- Offline ECDICT lookup across 770,611 entries; word cards include definitions,
+  phonetics, inflections and clickable base forms. Base forms themselves do not
+  display a redundant lemma section.
+- Word cards have a fixed close header and a Familiar action next to the word.
+  Supplementary bilingual examples, collocations and word relationships are
+  available for the 100 starter words; missing supplements are clearly indicated.
+- The pen button in each answer cell opens a pressure-aware native handwriting
+  canvas. Undo, eraser, clear and ML Kit recognition fill the answer field; notes
+  save automatically per word and study day.
+- Responsive constrained-width layouts; calendar/chart switch from side-by-side
+  to stacked, toolbars wrap, dialogs scroll independently, and rotation preserves
+  learning state and text fields. No forced orientation.
 
-The saved point sequence is intentionally kept as `(x, y, pressure)` per stroke and is now mapped to ML Kit `Ink` for recognition.
+## Build
 
-## Phase 3
+Configured with Flutter 3.50.2, Android API/Build-Tools 36, NDK 28.2.13676358,
+Gradle 9.5.0 and Android Gradle Plugin 9.3.1. Android 8.0/API 26 is the minimum.
 
-- Native SQLite database for words, review state, daily tasks, and active mistakes
-- SM-2 scheduling with ease factor, interval, repetitions, lapses, and due time
-- Daily task generation prioritizing due reviews and then new words
-- Recognition results update review state; failed spelling answers enter the mistake book
-- Daily task and mistake book dialogs are available from the bottom toolbar
-
-## Flutter development
-
-Run from this repository root:
-
-```sh
+```powershell
+flutter config --android-sdk D:/binary/Android/sdk
 flutter pub get
 flutter analyze
 flutter test
-flutter build apk --debug
-flutter run
+flutter build apk --release
 ```
 
-Install the Android SDK and accept its licenses (`flutter doctor --android-licenses`).
-The current build is configured for Flutter 3.50.2, Gradle 9.5.0 and Android
-Gradle Plugin 9.3.1. Install Android API 36, Build-Tools 36.0.0 and NDK
-28.2.13676358. Configure the SDK with `flutter config --android-sdk <sdk-path>`.
-The Gradle wrapper uses the Huawei Cloud distribution mirror to avoid GitHub
-download timeouts and verifies the archive against Gradle's official SHA-256.
-Flutter configures `android/local.properties` for the local SDK installation.
-The Flutter interface lives in `lib/main.dart`. Android platform channels and
-the stylus PlatformView live in `android/app/src/main/java/com/inkmory`.
-This application currently supports Android only: native MotionEvent capture,
-TTS, ML Kit and SQLite are intentionally retained behind the platform channel.
-The application ID and SQLite/SharedPreferences names remain unchanged so an
-update signed with the same key can retain existing learning and ink data.
-Daily tasks are fixed at five words per day (due reviews before new words).
-The top handwriting candidate is graded without removing internal punctuation.
-Each task accepts one answer; wrong answers can be practiced from the mistake book.
+Output: `build/app/outputs/flutter-apk/app-release.apk`. This repository currently
+uses the local Android debug key for an installable optimized build; configure
+your own protected release signing before publishing to an app store.
+
+### Offline assets
+
+The Android asset `android/app/src/main/assets/dictionary.pack` contains the
+compressed full dictionary (about 53 MB). On first lookup it is installed into
+app-private no-backup storage (about 251 MB uncompressed). No desktop dictionary
+server is required by the app.
+The `.pack` suffix is intentional: AAPT automatically decompresses `.gz` assets.
+
+To regenerate assets from ECDICT:
+
+```powershell
+node prototype/build-dictionary.cjs
+node tools/prepare-assets.cjs
+```
+
+The SQLite builder verifies the upstream Git blob hash before importing. A full
+CSV path may be supplied instead of downloading. See `prototype/START.md`.
+The generated prototype database is ignored by Git; the compressed Android asset
+and small Flutter learning-content JSON are needed for an app build.
+
+## Storage and native bridge
+
+- `lib/core.dart`: serializable learning model, task selection, scheduling,
+  familiar/mistake handling and queued state persistence.
+- `lib/main.dart`: adaptive application pages and plan import preview.
+- `lib/word_card.dart`, `lib/ink_dialog.dart`: responsive dialogs.
+- Android `DictionaryStore`: read-only dictionary SQL queries on a worker thread.
+- Android `AppStateStore`: atomic SQLite learning-state checkpoints.
+- Android `MainActivity`: platform channel, PDF file picker/text extraction,
+  completed-utterance TTS, ML Kit and native handwriting PlatformView.
+- Old v0.1 SQLite review records are imported into a separate legacy plan. Old
+  files remain intact. Stroke notes retain their SharedPreferences storage.
+
+## Verification and device acceptance
+
+Tests cover quota boundaries, daily scheduling, repeated grading, overdue tasks,
+familiar exclusions, persistence, 600x960 / 800x1280 / 1280x800 layouts, rotation,
+language/theme switching, the fixed word-card close button and short-landscape
+dialogs with the on-screen keyboard visible (daily goal and PDF preview).
+
+On 2026-12-12, an Android 14 tablet (2405CRPFDC, 1600x2560) was used to install
+and launch the release APK, load the full dictionary and legacy learning state,
+and inspect portrait/landscape layouts. This exposed R8 full-mode issues in Room
+and ML Kit: reflective constructors and Random initialization guards now have
+targeted keep rules in `android/app/proguard-rules.pro`. ML Kit initializes on
+the tablet after those fixes; diagnostics are retained for initialization errors.
+
+Real-device checks are still required for stylus pressure/palm interaction,
+installed system speech voices, ML Kit model downloads and representative PDFs.
+The English recognition model requires a first-time network download. PDFs must
+have a text layer (up to 50 MB / 1,000 pages); scanned PDFs need OCR first.
+Import extracts dictionary-matched leading words from text lines and provides a
+selection preview; arbitrary multi-column layouts may need manual deselection.
+
+## Sources
+
+ECDICT: https://github.com/skywind3000/ECDICT (MIT license included in assets and
+the in-app license page). Dictionary phonetics are mainly British, not distinct
+British/American IPA. Supplemental examples, collocations and synonyms/antonyms
+are generated learning content, separate from upstream dictionary fields.
+PDFBox-Android: https://github.com/TomRoush/PdfBox-Android (Apache-2.0).
+ML Kit: https://developers.google.com/ml-kit/vision/digital-ink-recognition/android.
+
+The approved HTML prototype remains in `prototype/` for reference.

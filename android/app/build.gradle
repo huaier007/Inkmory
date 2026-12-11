@@ -17,6 +17,16 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+    buildTypes {
+        release {
+            // Installable local distribution; replace with your own key before store publishing.
+            signingConfig signingConfigs.debug
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
 }
 flutter { source '../..' }
-dependencies { implementation 'com.google.mlkit:digital-ink-recognition:19.0.0' }
+dependencies {
+    implementation 'com.google.mlkit:digital-ink-recognition:19.0.0'
+    implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
+}

@@ -24,6 +24,8 @@ public final class InkCanvasView extends View {
     private boolean eraser;
     private ChangeListener listener;
     private float eraserRadius;
+    private int activePointer=-1;
+    private boolean erasingStroke;
 
     public InkCanvasView(Context context, AttributeSet attrs) { super(context, attrs); init(); }
     public InkCanvasView(Context context) { super(context); init(); }
@@ -40,6 +42,7 @@ public final class InkCanvasView extends View {
     }
 
     public void setChangeListener(ChangeListener listener) { this.listener = listener; }
+    public void setColors(int background,int foreground,int grid){setBackgroundColor(background);ink.setColor(foreground);paper.setColor(grid);invalidate();}
     public void setEraser(boolean enabled) { eraser = enabled; invalidate(); }
     public boolean isEraser() { return eraser; }
     public boolean canUndo() { return !undo.isEmpty(); }
@@ -79,27 +82,28 @@ public final class InkCanvasView extends View {
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
-        if (!isStylus(event)) return true; // fingers do not leave ink on the writing surface
-        float x = event.getX(), y = event.getY();
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            if (eraser || event.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER) {
-                saveUndo(); removeAt(x, y); invalidate(); notifyChanged();
-            } else {
-                saveUndo(); current = new Stroke(); addPoint(event); invalidate();
-            }
-            return true;
-        }
-        if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
-            if (current != null) { addPoint(event); invalidate(); }
-            else if (eraser) { removeAt(x, y); invalidate(); notifyChanged(); }
-            return true;
-        }
-        if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
-            if (current != null && !current.points.isEmpty()) { strokes.add(current); current = null; notifyChanged(); }
-            invalidate(); return true;
-        }
+        int action=event.getActionMasked(),index=event.getActionIndex();
+        if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){
+            int tool=event.getToolType(index);
+            if(activePointer!=-1||(tool!=MotionEvent.TOOL_TYPE_STYLUS&&tool!=MotionEvent.TOOL_TYPE_ERASER))return true;
+            activePointer=event.getPointerId(index);erasingStroke=eraser||tool==MotionEvent.TOOL_TYPE_ERASER;
+            getParent().requestDisallowInterceptTouchEvent(true);
+            if(erasingStroke){saveUndo();removeAt(event.getX(index),event.getY(index));notifyChanged();}
+            else{current=new Stroke();addSample(event.getX(index),event.getY(index),event.getPressure(index));}
+        }else if(action==MotionEvent.ACTION_MOVE&&activePointer!=-1){
+            index=event.findPointerIndex(activePointer);if(index<0)return true;
+            for(int h=0;h<event.getHistorySize();h++){float x=event.getHistoricalX(index,h),y=event.getHistoricalY(index,h);if(erasingStroke)removeAt(x,y);else addSample(x,y,event.getHistoricalPressure(index,h));}
+            if(erasingStroke){removeAt(event.getX(index),event.getY(index));notifyChanged();}else addSample(event.getX(index),event.getY(index),event.getPressure(index));
+        }else if((action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP)&&event.getPointerId(index)==activePointer){
+            if(current!=null){addSample(event.getX(index),event.getY(index),event.getPressure(index));saveUndo();strokes.add(current);current=null;notifyChanged();}
+            activePointer=-1;erasingStroke=false;getParent().requestDisallowInterceptTouchEvent(false);performClick();
+        }else if(action==MotionEvent.ACTION_CANCEL){current=null;activePointer=-1;erasingStroke=false;getParent().requestDisallowInterceptTouchEvent(false);}
+        invalidate();
         return true;
     }
+
+    @Override public boolean performClick(){super.performClick();return true;}
+    private void addSample(float x,float y,float pressure){if(current==null)return;current.points.add(new PointF(x,y));current.pressures.add(Math.max(.05f,Math.min(1f,pressure)));}
 
     private void addPoint(MotionEvent event) {
         float pressure = Math.max(0.05f, Math.min(1f, event.getPressure()));
@@ -113,7 +117,7 @@ public final class InkCanvasView extends View {
         }
     }
 
-    private void saveUndo() { undo.push(copyStrokes(strokes)); }
+    private void saveUndo() { undo.push(copyStrokes(strokes));if(undo.size()>80)undo.removeLast(); }
     public void undo() { if (!undo.isEmpty()) { strokes.clear(); strokes.addAll(undo.pop()); invalidate(); notifyChanged(); } }
     public void clearInk() { if (strokes.isEmpty()) return; saveUndo(); strokes.clear(); invalidate(); notifyChanged(); }
     public void loadStrokes(List<Stroke> loaded) { strokes.clear(); strokes.addAll(copyStrokes(loaded)); undo.clear(); invalidate(); }
