@@ -6,3 +6,5 @@ android/local.properties
 *.iml
 .idea/
 prototype/data/dictionary.sqlite*
+assets/kokoro/model.int8.onnx
+assets/kokoro/voices.bin

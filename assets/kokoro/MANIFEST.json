@@ -1,0 +1,12 @@
+{
+  "model": "Kokoro English v0.19 int8 (11 speakers)",
+  "upstream": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-en-v0_19.tar.bz2",
+  "downloadMirror": "https://huggingface.co/darkmaniac7/tokforge-assets/tree/main/kokoro-en-v0_19",
+  "mirrorChecksums": "https://huggingface.co/darkmaniac7/tokforge-assets/resolve/main/kokoro-en-v0_19/SHA256SUMS.txt",
+  "files": {
+    "model.int8.onnx": "e0530c5031c03c5dc957edfc6d72582c2246e9b4566643ff67eeb03610c11641",
+    "voices.bin": "a372c67b056ef0b695c375d39b99630d23fb07ad4c8d87aa32a19a62fca523ad",
+    "tokens.txt": "4f31c71282d14af4e926cd12462078fe9d20d00c589e63fe2750a8f56d6d7f7b"
+  },
+  "voices": {"en-US": {"sid": 1, "name": "af_bella", "phonemizer": "en-us"}, "en-GB": {"sid": 7, "name": "bf_emma", "phonemizer": "en"}}
+}

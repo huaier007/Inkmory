@@ -33,6 +33,8 @@ public final class MainActivity extends FlutterActivity {
     private LearningDatabase db;
     private TextToSpeech tts;
     private boolean speechReady;
+    private android.media.MediaPlayer speechPlayer;
+    private MethodChannel.Result fileSpeechResult;
     private DigitalInkRecognizer recognizer;
     private DigitalInkRecognitionModel model;
     private String recognitionInitializationError;
@@ -49,12 +51,7 @@ public final class MainActivity extends FlutterActivity {
         db = new LearningDatabase(this, new WordLibrary());
         dictionary=new DictionaryStore(this);
         appState=new AppStateStore(this);
-        tts = new TextToSpeech(this, status -> { if (status == TextToSpeech.SUCCESS) { speechReady=true; tts.setLanguage(Locale.US); } });
-        tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
-            public void onStart(String id){}
-            public void onDone(String id){finishSpeech(id,null);}
-            public void onError(String id){finishSpeech(id,"Speech playback failed");}
-        });
+        // Speech is synthesized by the embedded Kokoro engine, not system TTS.
         try {
             DigitalInkRecognitionModelIdentifier id = DigitalInkRecognitionModelIdentifier.fromLanguageTag("en-US");
             if (id != null) {
@@ -102,6 +99,27 @@ public final class MainActivity extends FlutterActivity {
                     case "eraser": if (canvas != null) canvas.setEraser(Boolean.TRUE.equals(call.argument("enabled"))); result.success(null); break;
                     case "save": saveInk(); result.success(null); break;
                     case "recognize": recognize(result); break;
+                    case "speechPaths": {
+                        File directory=new File(getNoBackupFilesDir(),"kokoro-v019");directory.mkdirs();
+                        File cache=new File(getCacheDir(),"kokoro-audio");cache.mkdirs();
+                        Map<String,String> paths=new HashMap<>();paths.put("model",directory.getAbsolutePath());paths.put("cache",cache.getAbsolutePath());result.success(paths);break;
+                    }
+                    case "playSpeechFile": {
+                        cancelSpeech();File audio=new File((String)call.argument("path"));
+                        if(!audio.getCanonicalPath().startsWith(new File(getCacheDir(),"kokoro-audio").getCanonicalPath()+File.separator))throw new IOException("Invalid speech path");
+                        speechPlayer=new android.media.MediaPlayer();fileSpeechResult=result;
+                        speechPlayer.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                        speechPlayer.setDataSource(audio.getAbsolutePath());
+                        speechPlayer.setOnCompletionListener(player->finishFileSpeech(null));
+                        speechPlayer.setOnErrorListener((player,what,extra)->{finishFileSpeech("音频播放失败："+what);return true;});
+                        speechPlayer.setOnPreparedListener(player->player.start());speechPlayer.prepareAsync();break;
+                    }
+                    case "recognizePoints": {
+                        Ink.Builder ink=Ink.builder();
+                        List<List<Map<String,Number>>> strokes=call.argument("strokes");
+                        if(strokes!=null)for(List<Map<String,Number>> points:strokes){Ink.Stroke.Builder stroke=Ink.Stroke.builder();for(Map<String,Number> p:points)stroke.addPoint(Ink.Point.create(p.get("x").floatValue(),p.get("y").floatValue(),p.get("t").longValue()));if(!points.isEmpty())ink.addStroke(stroke.build());}
+                        runRecognition(ink.build(),result);break;
+                    }
                     case "answer":
                         Number id = call.argument("id"); Boolean correct = call.argument("correct");
                         db.recordAnswer(id.intValue(), Boolean.TRUE.equals(correct) ? 5 : 1);
@@ -127,13 +145,15 @@ public final class MainActivity extends FlutterActivity {
     }
     private void background(MethodChannel.Result result,Work work){worker.execute(()->{try{Object value=work.run();runOnUiThread(()->result.success(value));}catch(Exception error){runOnUiThread(()->result.error("native",error.getMessage(),null));}});}
     private void finishSpeech(String id,String error){MethodChannel.Result result=speechResults.remove(id);if(result!=null)runOnUiThread(()->{if(error==null)result.success(null);else result.error("tts",error,null);});}
-    private void cancelSpeech(){if(tts!=null)tts.stop();for(String id:new ArrayList<>(speechResults.keySet()))finishSpeech(id,"Playback stopped");}
+    private void finishFileSpeech(String error){MethodChannel.Result result=fileSpeechResult;fileSpeechResult=null;if(speechPlayer!=null){speechPlayer.release();speechPlayer=null;}if(result!=null){if(error==null)result.success(null);else result.error("audio",error,null);}}
+    private void cancelSpeech(){finishFileSpeech(null);if(tts!=null)tts.stop();for(String id:new ArrayList<>(speechResults.keySet()))finishSpeech(id,"Playback stopped");}
     private void speak(String word,String accent,MethodChannel.Result result){
-        if(!speechReady){result.error("tts","English speech engine not ready. Check system TTS settings.",null);return;}
+        if(!speechReady){result.error("tts","语音引擎未就绪，请在系统「文字转语音」中启用语音引擎后重开应用。",null);return;}
         cancelSpeech();Locale locale="en-GB".equals(accent)?Locale.UK:Locale.US;
         Voice selected=null;Set<Voice> voices=tts.getVoices();if(voices!=null)for(Voice voice:voices)if(voice.getLocale().getLanguage().equals("en")&&voice.getLocale().getCountry().equals(locale.getCountry())){if(selected==null||selected.isNetworkConnectionRequired()&&!voice.isNetworkConnectionRequired())selected=voice;}
-        if(selected==null){result.error("tts","Install the selected English accent in system speech settings: "+locale.toLanguageTag(),null);return;}
-        tts.setVoice(selected);tts.setSpeechRate(.8f);String id=UUID.randomUUID().toString();speechResults.put(id,result);
+        if(selected==null){int available=tts.setLanguage(locale); if(available<TextToSpeech.LANG_AVAILABLE){result.error("tts","当前系统语音引擎未安装可用的英语语音。请在系统「文字转语音」中安装英语语音或切换支持英语的引擎。",null);return;} }
+        else if(tts.setVoice(selected)==TextToSpeech.ERROR){result.error("tts","英语语音不可用，请检查系统语音数据或网络连接。",null);return;}
+        tts.setSpeechRate(.8f);String id=UUID.randomUUID().toString();speechResults.put(id,result);
         if(tts.speak(word,TextToSpeech.QUEUE_FLUSH,null,id)==TextToSpeech.ERROR)finishSpeech(id,"Speech playback failed");
     }
     @Override protected void onActivityResult(int request,int code,Intent data){
@@ -145,9 +165,9 @@ public final class MainActivity extends FlutterActivity {
         final String name=filename;background(result,()->{
             PDFBoxResourceLoader.init(getApplicationContext());LinkedHashMap<String,Map<String,Object>> found=new LinkedHashMap<>();int pages;
             try(InputStream input=getContentResolver().openInputStream(uri);PDDocument doc=PDDocument.load(input)){
-                pages=doc.getNumberOfPages();if(pages>1000)throw new IOException("PDF exceeds 1000 pages");PDFTextStripper stripper=new PDFTextStripper();stripper.setSortByPosition(true);
-                Pattern pattern=Pattern.compile("^\\s*(?:[0-9]+[.)]?\\s*)?([A-Za-z][A-Za-z'-]{1,40})\\b");
-                for(int page=1;page<=pages;page++){stripper.setStartPage(page);stripper.setEndPage(page);for(String line:stripper.getText(doc).split("\\r?\\n")){Matcher matcher=pattern.matcher(line);if(!matcher.find())continue;String word=matcher.group(1).toLowerCase(Locale.ROOT);if(found.containsKey(word))continue;Map<String,Object> entry=dictionary.entry(word);if(entry!=null)found.put(word,entry);}}
+                pages=doc.getNumberOfPages();if(pages>1000)throw new IOException("PDF exceeds 1000 pages");PDFTextStripper stripper=new VocabularyTextStripper();
+                Pattern pattern=Pattern.compile("^\\s*(?:[0-9]+[.)]?\\s*)?([A-Za-z][A-Za-z'-]{0,40})\\b");
+                for(int page=1;page<=pages;page++){stripper.setStartPage(page);stripper.setEndPage(page);for(String word:PdfHeadwords.extract(stripper.getText(doc))){if(found.containsKey(word))continue;Map<String,Object> entry=dictionary.entry(word);if(entry!=null)found.put(word,entry);}}
             }
             if(found.isEmpty())throw new IOException("No dictionary words found. Scanned/image PDFs require OCR; use a searchable text PDF.");
             Map<String,Object> imported=new HashMap<>();imported.put("name",name);imported.put("pages",pages);imported.put("entries",new ArrayList<>(found.values()));return imported;
@@ -170,6 +190,10 @@ public final class MainActivity extends FlutterActivity {
             if (!s.points.isEmpty()) ink.addStroke(stroke.build());
         }
         Ink snapshot = ink.build();
+        runRecognition(snapshot,result);
+    }
+    private void runRecognition(Ink snapshot,MethodChannel.Result result) {
+        if(recognizer==null){result.error("model", "手写识别器未就绪",null);return;}
         RemoteModelManager.getInstance().download(model, new DownloadConditions.Builder().build())
             .addOnSuccessListener(unused -> {
                 if (closed) { result.error("closed", "页面已关闭", null); return; }

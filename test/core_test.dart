@@ -13,6 +13,27 @@ class MemoryService extends NativeService {
 }
 
 void main() {
+  test('deleting a book selects another and persists deletion', () async {
+    final native = MemoryService();
+    final s = StudyStore(service: native);
+    await s.initialize(jsonEncode({
+      'sample': [
+        {'word': 'test', 'translation': 'example'}
+      ],
+      'supplements': {}
+    }));
+    final first = s.active!;
+    s.addPlan('Second', [Word('next', 'example')], 1);
+    final second = s.active!;
+    s.removePlan(second);
+    expect(s.active, first);
+    s.removePlan(first);
+    expect(s.active, isNull);
+    await s.persist();
+    final restored = StudyStore(service: native);
+    await restored.initialize(jsonEncode({'sample': [], 'supplements': {}}));
+    expect(restored.plans, isEmpty);
+  });
   final sample = List.generate(105, (i) => Word('word$i', '含义 $i'));
   String asset() => jsonEncode(
       {'sample': sample.map((w) => w.toJson()).toList(), 'supplements': {}});
@@ -54,7 +75,7 @@ void main() {
     expect(s.activity[now]!.length, 1);
     now++;
     s.answer(p, w, true);
-    expect(p.memory[w.word]!['due'], 21004);
+    expect(p.memory[w.word]!['due'], 21003);
     expect(s.streak, 2);
     now += 4;
     expect(s.due(p).map((w) => w.word), contains(w.word));

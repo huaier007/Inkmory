@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'kokoro_speech.dart';
 
 typedef Json = Map<String, dynamic>;
 int dayOf(DateTime date) =>
@@ -82,11 +83,11 @@ class NativeService {
   Future<Json> detail(String word) async => Map<String, dynamic>.from(
       await call<Map>('dictionaryEntry', {'word': word}) ?? {});
   Future<void> speak(String word, String accent) async {
-    await call('speak', {'word': word, 'accent': accent});
+    await KokoroSpeech.instance.speak(word, accent);
   }
 
   Future<void> stop() async {
-    await call('stopSpeak');
+    await KokoroSpeech.instance.stop();
   }
 }
 
@@ -186,6 +187,12 @@ class StudyStore extends ChangeNotifier {
       }).toList()
         ..sort((a, b) => (plan.memory[wordKey(a.word)]!['due'] as int)
             .compareTo(plan.memory[wordKey(b.word)]!['due'] as int));
+  void removePlan(Plan plan) {
+    plans.removeWhere((p) => p.id == plan.id);
+    if (activeId == plan.id) activeId = plans.firstOrNull?.id;
+    changed();
+  }
+
   int learned(Plan plan) => plan.memory.length;
   int remainingDays(Plan plan) => ((plan.words
               .where((w) =>
@@ -246,10 +253,11 @@ class StudyStore extends ChangeNotifier {
     activity.putIfAbsent(today, () => {}).add(key);
     // One scheduling update per calendar day, across repeated checks.
     if (plan != null && plan.memory[key]?['last'] != today) {
-      const gaps = [1, 3, 7, 14, 30];
+      const gaps = [1, 2, 4, 7, 15, 30];
       final prior = plan.memory[key];
-      final stage =
-          correct ? (((prior?['stage'] as int?) ?? -1) + 1).clamp(0, 4) : 0;
+      final stage = correct
+          ? (((prior?['stage'] as int?) ?? -1) + 1).clamp(0, gaps.length - 1)
+          : 0;
       plan.memory[key] = {
         'stage': stage,
         'due': today + (correct ? gaps[stage] : 1),

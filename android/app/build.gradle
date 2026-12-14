@@ -2,12 +2,14 @@ plugins {
     id 'com.android.application'
     id 'dev.flutter.flutter-gradle-plugin'
 }
+def isDeviceTest = (project.findProperty('target') ?: '').toString().replace('\\', '/').contains('integration_test/')
 android {
     namespace 'com.inkmory'
     compileSdk flutter.compileSdkVersion
     ndkVersion flutter.ndkVersion
     defaultConfig {
-        applicationId 'com.inkmory'
+        // Integration tests must never replace or uninstall the user's app/data.
+        applicationId isDeviceTest ? 'com.inkmory.devtest' : 'com.inkmory'
         minSdk 26
         targetSdk flutter.targetSdkVersion
         versionCode flutter.versionCode

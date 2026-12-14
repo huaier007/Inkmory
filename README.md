@@ -1,15 +1,15 @@
 # Inkmory
 
-Flutter 0.2.0 application for handwriting dictation on Android tablets.
+Flutter 0.3.0 application for handwriting dictation on Android tablets.
 
 ## Application
 
 - Bottom navigation: Words, Plans, Me; Chinese/English UI and five global themes.
 - Import searchable text PDFs, preview and deselect extracted dictionary words,
   set a daily goal from 1 to 100, and adjust the goal from the active book card.
-- Daily word lists, independently scheduled reviews (1/3/7/14/30 days), mistake
+- Daily word lists, independently scheduled reviews (1/2/4/7/15/30 days after successful reviews), mistake
   and familiar word books, a calendar, weekly unique-word counts and study streaks.
-- Dictation uses the selected system British/American voice with configurable
+- Dictation uses embedded Kokoro British/American voices with configurable
   repetitions and post-word intervals. Words blur during playback and recall.
 - Offline ECDICT lookup across 770,611 entries; word cards include definitions,
   phonetics, inflections and clickable base forms. Base forms themselves do not
@@ -17,14 +17,40 @@ Flutter 0.2.0 application for handwriting dictation on Android tablets.
 - Word cards have a fixed close header and a Familiar action next to the word.
   Supplementary bilingual examples, collocations and word relationships are
   available for the 100 starter words; missing supplements are clearly indicated.
-- The pen button in each answer cell opens a pressure-aware native handwriting
-  canvas. Undo, eraser, clear and ML Kit recognition fill the answer field; notes
-  save automatically per word and study day.
+- Write with the stylus directly on each answer-cell underline. After three
+  seconds without strokes, ML Kit recognizes the ink and fills that same cell.
+  No handwriting dialog opens. Continuing a stroke cancels the pending timer;
+  stale recognition results cannot overwrite newer ink. Fingers scroll the list.
+  Failed recognition retains ink for retry; Rewrite clears the current answer.
+  Legacy native canvas notes remain stored separately.
 - Responsive constrained-width layouts; calendar/chart switch from side-by-side
   to stacked, toolbars wrap, dialogs scroll independently, and rotation preserves
   learning state and text fields. No forced orientation.
 
 ## Build
+
+Speech uses `sherpa_onnx` 2.0.4 and `piper_phonemize` 1.6.1. The model is bundled
+in `assets/kokoro/` and copied atomically to private storage on first use. No
+system TTS engine or network connection is needed for speech. US selects Bella
+(speaker 1, `en-us` phonemes); UK selects Emma (speaker 7, `en` phonemes).
+The 11-speaker v0.19 mapping is checked at initialization. Inference runs in a
+persistent background isolate; WAV files are cached separately per accent/text.
+Stopping playback invalidates pending requests so late synthesis cannot play.
+
+Run `./tools/prepare-kokoro.ps1` to restore the large ignored model assets, then
+`./tools/verify-kokoro.ps1` before building. Source/mirror URLs and file hashes
+are in `assets/kokoro/MANIFEST.json`. Windows synthesis smoke test:
+`dart run tools/smoke-kokoro.dart`. Device synthesis/playback test:
+`flutter test integration_test/kokoro_device_test.dart -d DEVICE_ID --no-uninstall`.
+Device-test targets use the separate `com.inkmory.devtest` application ID to keep
+the user's app and learning data isolated. Flutter 3.50 defaults to uninstalling
+integration-test apps afterward; always include `--no-uninstall`.
+
+Licenses are distinct: Kokoro weights and sherpa-onnx use Apache-2.0, while the
+piper-phonemize/eSpeak NG frontend uses GPL-3.0-or-later. License texts are bundled
+and listed in-app. Distributing builds with this frontend requires complying
+with GPL terms, including corresponding-source obligations; it is not an
+Apache-only dependency stack. Original app source licensing is not changed here.
 
 Configured with Flutter 3.50.2, Android API/Build-Tools 36, NDK 28.2.13676358,
 Gradle 9.5.0 and Android Gradle Plugin 9.3.1. Android 8.0/API 26 is the minimum.
@@ -88,11 +114,16 @@ and ML Kit: reflective constructors and Random initialization guards now have
 targeted keep rules in `android/app/proguard-rules.pro`. ML Kit initializes on
 the tablet after those fixes; diagnostics are retained for initialization errors.
 
+On 2026-12-14, the Android tablet integration test synthesized US and UK "water"
+with Kokoro and waited for native playback completion for both. The desktop
+smoke test also verified different US/UK phoneme sequences and generated audio.
 Real-device checks are still required for stylus pressure/palm interaction,
-installed system speech voices, ML Kit model downloads and representative PDFs.
+ML Kit model downloads and representative PDFs.
 The English recognition model requires a first-time network download. PDFs must
 have a text layer (up to 50 MB / 1,000 pages); scanned PDFs need OCR first.
-Import extracts dictionary-matched leading words from text lines and provides a
+Import recognizes headwords before part-of-speech markers across merged columns
+(including Oxford-style CEFR lists); simpler lists fall back to leading words.
+Wide horizontal gaps are also preserved as column boundaries. It provides a
 selection preview; arbitrary multi-column layouts may need manual deselection.
 
 ## Sources

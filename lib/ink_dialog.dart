@@ -43,13 +43,15 @@ class _InkState extends State<InkDialog> {
 
   @override
   Widget build(BuildContext context) => Dialog(
-      insetPadding: const EdgeInsets.all(16),
+      alignment: Alignment.bottomCenter,
+      insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: SizedBox(
           width: 1000,
-          height: MediaQuery.sizeOf(context).height * .88,
+          height: MediaQuery.sizeOf(context).height / 3,
           child: Column(children: [
             Padding(
-                padding: const EdgeInsets.all(12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
                 child: Row(children: [
                   Expanded(
                       child: Text(
@@ -84,7 +86,8 @@ class _InkState extends State<InkDialog> {
                   padding: const EdgeInsets.all(8),
                   child: Text(status, maxLines: 3)),
             Padding(
-                padding: const EdgeInsets.all(12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
                 child: Wrap(spacing: 10, runSpacing: 8, children: [
                   OutlinedButton(
                       onPressed: busy ? null : () => s.service.call('undo'),

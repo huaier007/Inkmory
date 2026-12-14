@@ -11,3 +11,21 @@ plugins {
     id 'com.android.application' version '9.3.1' apply false
 }
 include ':app'
+
+// Flutter plugins otherwise request several legacy AGP/Kotlin toolchains.
+// Keep their buildscript classpaths aligned with the installed app toolchain.
+gradle.beforeProject { project ->
+    project.buildscript.repositories {
+        maven { url 'https://maven.aliyun.com/repository/google' }
+        maven { url 'https://maven.aliyun.com/repository/central' }
+    }
+    project.afterEvaluate { p ->
+        if (p.plugins.hasPlugin('com.android.library')) p.android.compileSdk = 36
+    }
+    project.buildscript.configurations.configureEach {
+        resolutionStrategy.eachDependency { details ->
+            if (details.requested.group == 'org.jetbrains.kotlin' && details.requested.name == 'kotlin-gradle-plugin') details.useVersion '2.4.10'
+            if (details.requested.group == 'com.android.tools.build' && details.requested.name == 'gradle') details.useVersion '9.3.1'
+        }
+    }
+}

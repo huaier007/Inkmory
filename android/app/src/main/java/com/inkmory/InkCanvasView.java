@@ -57,7 +57,6 @@ public final class InkCanvasView extends View {
         super.onDraw(canvas);
         float grid = 48f * getResources().getDisplayMetrics().density;
         paper.setStrokeWidth(1f);
-        for (float y = grid; y < getHeight(); y += grid) canvas.drawLine(0, y, getWidth(), y, paper);
         for (Stroke stroke : strokes) drawStroke(canvas, stroke);
         if (current != null) drawStroke(canvas, current);
     }

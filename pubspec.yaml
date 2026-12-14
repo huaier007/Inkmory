@@ -1,15 +1,20 @@
 name: inkmory
 description: Stylus handwriting dictation and spaced repetition for Android tablets.
 publish_to: none
-version: 0.2.0+2
+version: 0.3.0+3
 environment:
   sdk: '>=3.4.0 <4.0.0'
 dependencies:
+  crypto: ^3.0.8
   flutter:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  piper_phonemize: ^1.6.1
+  sherpa_onnx: 2.0.4
 dev_dependencies:
+  integration_test:
+    sdk: flutter
   flutter_test:
     sdk: flutter
 flutter:
@@ -17,3 +22,4 @@ flutter:
   assets:
     - assets/learning.json
     - assets/ECDICT-LICENSE.txt
+    - assets/kokoro/

@@ -127,16 +127,43 @@ class _WordCardState extends State<WordCardDialog> {
                                                     fontFamily: 'serif'))),
                                         const SizedBox(width: 12),
                                         OutlinedButton(
+                                            style: OutlinedButton.styleFrom(
+                                                backgroundColor: s.familiar
+                                                        .containsKey(
+                                                            wordKey(entry.word))
+                                                    ? Theme.of(context)
+                                                        .colorScheme
+                                                        .primary
+                                                    : null,
+                                                foregroundColor: s.familiar
+                                                        .containsKey(
+                                                            wordKey(entry.word))
+                                                    ? Theme.of(context)
+                                                        .colorScheme
+                                                        .onPrimary
+                                                    : null),
                                             key:
                                                 const ValueKey('card-familiar'),
                                             onPressed: () {
                                               s.toggleFamiliar(entry);
                                               setState(() {});
                                             },
-                                            child: Text(s.familiar.containsKey(
-                                                    wordKey(entry.word))
-                                                ? t('已熟悉 ✓', 'Familiar ✓')
-                                                : t('已熟悉', 'Familiar')))
+                                            child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  if (s.familiar.containsKey(
+                                                      wordKey(entry.word))) ...[
+                                                    const Icon(Icons.check,
+                                                        size: 18),
+                                                    const SizedBox(width: 6)
+                                                  ],
+                                                  Text(s.familiar.containsKey(
+                                                          wordKey(entry.word))
+                                                      ? t('移出熟词本',
+                                                          'Remove from familiar')
+                                                      : t('加入熟词本',
+                                                          'Add to familiar'))
+                                                ]))
                                       ]),
                                   const SizedBox(height: 10),
                                   Text(

@@ -8,6 +8,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core.dart';
 import 'word_card.dart';
 import 'ink_dialog.dart';
+import 'inline_ink.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -40,6 +41,12 @@ class _AppState extends State<InkmoryApp> with WidgetsBindingObserver {
     LicenseRegistry.addLicense(() async* {
       yield LicenseEntryWithLineBreaks(
           ['ECDICT'], await rootBundle.loadString('assets/ECDICT-LICENSE.txt'));
+      yield LicenseEntryWithLineBreaks(
+          ['Kokoro model (hexgrad, ONNX conversion)'],
+          await rootBundle.loadString('assets/kokoro/LICENSE-KOKORO.txt'));
+      yield LicenseEntryWithLineBreaks(
+          ['piper-phonemize / eSpeak NG (GPL-3.0-or-later)'],
+          await rootBundle.loadString('assets/kokoro/LICENSE-PHONEMIZER.txt'));
     });
   }
 
@@ -364,25 +371,22 @@ class _HomeState extends State<HomePage> with WidgetsBindingObserver {
                   runSpacing: 10,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    SegmentedButton<String>(
-                        segments: [
-                          ButtonSegment(
-                              value: 'listen',
-                              icon: const Icon(Icons.volume_up_outlined),
-                              label: Text(t('听写', 'Dictation'))),
-                          ButtonSegment(
-                              value: 'recall',
-                              icon: const Icon(Icons.edit_outlined),
-                              label: Text(t('默写', 'Recall')))
-                        ],
-                        selected: {
-                          mode
+                    FilledButton.tonalIcon(
+                        onPressed: () async {
+                          await stopAudio();
+                          if (!mounted) return;
+                          setState(() => mode = 'listen');
+                          await audioSettings();
                         },
-                        onSelectionChanged: (v) {
+                        icon: const Icon(Icons.volume_up_outlined),
+                        label: Text(t('听写', 'Dictation'))),
+                    OutlinedButton.icon(
+                        onPressed: () {
                           stopAudio();
-                          setState(() => mode = v.first);
-                          if (v.first == 'listen') audioSettings();
-                        }),
+                          setState(() => mode = 'recall');
+                        },
+                        icon: const Icon(Icons.edit_outlined),
+                        label: Text(t('默写', 'Recall'))),
                     Text(
                         mode == 'recall'
                             ? t('根据释义填写第三列', 'Write from the meaning')
@@ -405,8 +409,8 @@ class _HomeState extends State<HomePage> with WidgetsBindingObserver {
           Padding(
               padding: const EdgeInsets.all(14),
               child: Text(
-                  t('点击单词查看单词卡 · 点击笔图标手写',
-                      'Tap a word for its card · Tap the pen to handwrite'),
+                  t('点击单词查看单词卡 · 横线上手写，停笔3秒自动识别',
+                      'Tap a word for its card · Write inline; pause 3s to recognize'),
                   style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11)))
         ]))
       ]);
@@ -580,38 +584,18 @@ class _HomeState extends State<HomePage> with WidgetsBindingObserver {
                         padding: const EdgeInsets.only(right: 12),
                         child: Row(children: [
                           Expanded(
-                              child: TextField(
+                              child: InlineInk(
+                                  key: ValueKey(
+                                      '${s.today}-${s.active?.id}-$list-$key'),
+                                  store: s,
                                   controller: controller(w),
-                                  autocorrect: false,
-                                  enableSuggestions: false,
-                                  onChanged: (_) =>
-                                      setState(() => grades.remove(key)),
-                                  decoration: InputDecoration(
-                                      isDense: true,
-                                      hintText: t('写在这里…', 'Write here…'),
-                                      hintStyle: const TextStyle(fontSize: 11),
-                                      enabledBorder: UnderlineInputBorder(
-                                          borderSide: BorderSide(
-                                              color: grade == null
-                                                  ? cs.outlineVariant
-                                                  : grade
-                                                      ? Colors.green
-                                                      : Colors.red)),
-                                      suffixIcon: grade == null
-                                          ? null
-                                          : Icon(
-                                              grade ? Icons.check : Icons.close,
-                                              color: grade
-                                                  ? Colors.green
-                                                  : Colors.red,
-                                              size: 17)))),
-                          IconButton(
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                  minWidth: 32, minHeight: 40),
-                              tooltip: t('手写', 'Handwrite'),
-                              onPressed: playing ? null : () => handwrite(w),
-                              icon: const Icon(Icons.draw_outlined, size: 19))
+                                  enabled: !playing,
+                                  onChanged: () =>
+                                      setState(() => grades.remove(key)))),
+                          if (grade != null)
+                            Icon(grade ? Icons.check : Icons.close,
+                                color: grade ? Colors.green : Colors.red,
+                                size: 18)
                         ])))
               ]));
         })
@@ -820,42 +804,116 @@ class _HomeState extends State<HomePage> with WidgetsBindingObserver {
         const SizedBox(height: 16),
         ...s.plans.map((p) => Padding(
             padding: const EdgeInsets.only(bottom: 16),
-            child: box(
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(p.name,
-                  style: const TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 10),
-              Text(t(
-                  '共 ${p.words.length} 词 · 每天 ${p.daily} 词 · 预计剩余 ${s.remainingDays(p)} 天',
-                  '${p.words.length} words · ${p.daily}/day · ${s.remainingDays(p)} days left')),
-              const SizedBox(height: 15),
-              LinearProgressIndicator(
-                  value: p.words.isEmpty ? 0 : s.learned(p) / p.words.length),
-              const SizedBox(height: 12),
-              Wrap(
-                  spacing: 14,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                        t('已学 ${s.learned(p)} 词 · 到期 ${s.due(p).length} 词',
-                            '${s.learned(p)} studied · ${s.due(p).length} due'),
-                        style: TextStyle(
-                            fontSize: 12, color: cs.onSurfaceVariant)),
-                    TextButton(
-                        onPressed: () => editDaily(p),
-                        child: Text(t('调整数量', 'Edit goal'))),
-                    FilledButton.tonal(
-                        onPressed: () {
-                          s.activeId = p.id;
-                          s.changed();
-                          changeList('today');
-                          setState(() => page = 0);
-                        },
-                        child: Text(t('进入学习', 'Start learning')))
-                  ])
-            ]))))
+            child: InkWell(
+                onTap: () => planDetails(p),
+                child: box(Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        Expanded(
+                            child: InkWell(
+                                onTap: () => planDetails(p),
+                                child: Padding(
+                                    padding:
+                                        const EdgeInsets.symmetric(vertical: 8),
+                                    child: Text(p.name,
+                                        style: const TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w600))))),
+                        IconButton(
+                            tooltip: t('删除词书', 'Delete book'),
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () => deletePlan(p))
+                      ]),
+                      const SizedBox(height: 10),
+                      Text(t(
+                          '共 ${p.words.length} 词 · 每天 ${p.daily} 词 · 预计剩余 ${s.remainingDays(p)} 天',
+                          '${p.words.length} words · ${p.daily}/day · ${s.remainingDays(p)} days left')),
+                      const SizedBox(height: 15),
+                      LinearProgressIndicator(
+                          value: p.words.isEmpty
+                              ? 0
+                              : s.learned(p) / p.words.length),
+                      const SizedBox(height: 12),
+                      Wrap(
+                          spacing: 14,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                                t('已学 ${s.learned(p)} 词 · 到期 ${s.due(p).length} 词',
+                                    '${s.learned(p)} studied · ${s.due(p).length} due'),
+                                style: TextStyle(
+                                    fontSize: 12, color: cs.onSurfaceVariant)),
+                            TextButton(
+                                onPressed: () => editDaily(p),
+                                child: Text(t('调整数量', 'Edit goal'))),
+                            FilledButton.tonal(
+                                onPressed: () {
+                                  s.activeId = p.id;
+                                  s.changed();
+                                  changeList('today');
+                                  setState(() => page = 0);
+                                },
+                                child: Text(t('进入学习', 'Start learning')))
+                          ])
+                    ])))))
       ]);
+  Future<void> deletePlan(Plan p) async {
+    final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+                title: Text(t('删除词书？', 'Delete book?')),
+                content: Text(t('删除「${p.name}」及其学习进度。历史学习统计、错词本与熟词本保留。',
+                    'Delete ${p.name} and its progress. Study history, mistakes and familiar words are retained.')),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: Text(t('取消', 'Cancel'))),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: Text(t('删除', 'Delete')))
+                ]));
+    if (confirmed == true && mounted) {
+      await stopAudio();
+      s.removePlan(p);
+      setState(() {
+        grades.clear();
+      });
+    }
+  }
+
+  Future<void> planDetails(Plan p) => showDialog(
+      context: context,
+      builder: (context) => Dialog(
+          child: SizedBox(
+              width: 760,
+              height: MediaQuery.sizeOf(context).height * .8,
+              child: Column(children: [
+                ListTile(
+                    title: Text(p.name),
+                    subtitle: Text(t('已学 ${s.learned(p)} / ${p.words.length} 词',
+                        '${s.learned(p)} / ${p.words.length} studied')),
+                    trailing: IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.pop(context))),
+                Expanded(
+                    child: ListView.builder(
+                        itemCount: p.words.length,
+                        itemBuilder: (context, i) {
+                          final w = p.words[i], m = p.memory[wordKey(w.word)];
+                          final status = s.familiar.containsKey(wordKey(w.word))
+                              ? t('已熟悉', 'Familiar')
+                              : m == null
+                                  ? t('未学习', 'Not studied')
+                                  : t('复习阶段 ${(m['stage'] as num).toInt() + 1} · 下次 ${dateLabel(m['due'] as int)}',
+                                      'Review stage ${(m['stage'] as num).toInt() + 1} · Due ${dateLabel(m['due'] as int)}');
+                          return ListTile(
+                              title: Text(w.word),
+                              subtitle: Text('${w.meaning}\n$status'),
+                              isThreeLine: true,
+                              onTap: () => wordCard(w.word));
+                        }))
+              ]))));
   Widget bookLink(String name, int count, IconData icon, VoidCallback action) =>
       InkWell(
           onTap: action,

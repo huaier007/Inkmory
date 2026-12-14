@@ -57,6 +57,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.byType(NavigationBar), findsOneWidget);
+      for (int i = 0; i < 2; i++) {
+        await tester.tap(find.text('听写'));
+        await tester.pumpAndSettle();
+        expect(find.text('听写设置'), findsOneWidget);
+        await tester.tap(find.text('取消'));
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.byType(NavigationDestination).at(1));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -96,6 +103,20 @@ void main() {
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(body: WordCardDialog(store: s, word: 'test'))));
     await tester.pumpAndSettle();
+    final familiar = find.byKey(const ValueKey('card-familiar'));
+    expect(find.text('加入熟词本'), findsOneWidget);
+    await tester.tap(familiar);
+    await tester.pumpAndSettle();
+    expect(find.text('移出熟词本'), findsOneWidget);
+    expect(find.descendant(of: familiar, matching: find.byIcon(Icons.check)),
+        findsOneWidget);
+    final selectedButton = tester.widget<OutlinedButton>(familiar);
+    expect(selectedButton.style!.backgroundColor!.resolve({}), isNotNull);
+    await tester.tap(familiar);
+    await tester.pumpAndSettle();
+    expect(find.text('加入熟词本'), findsOneWidget);
+    expect(find.descendant(of: familiar, matching: find.byIcon(Icons.check)),
+        findsNothing);
     final close = find.byKey(const ValueKey('close-word-card')),
         before = tester.getTopLeft(close);
     await tester.drag(
