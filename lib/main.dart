@@ -9,6 +9,9 @@ import 'core.dart';
 import 'word_card.dart';
 import 'ink_dialog.dart';
 import 'inline_ink.dart';
+import 'design/theme/journal_theme.dart';
+import 'design/components/paper_card.dart';
+import 'design/icons/journal_icon.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,11 +19,11 @@ void main() {
 }
 
 const palettes = {
-  'forest': Color(0xff365e4c),
-  'blue': Color(0xff436b98),
-  'rose': Color(0xff9a5e74),
-  'sand': Color(0xff8b6846),
-  'night': Color(0xffb0cfaf)
+  'forest': JournalColors.mint,
+  'blue': JournalColors.sky,
+  'rose': JournalColors.rose,
+  'sand': JournalColors.sun,
+  'night': JournalColors.lavender
 };
 
 class InkmoryApp extends StatefulWidget {
@@ -84,28 +87,14 @@ class _AppState extends State<InkmoryApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) => ListenableBuilder(
       listenable: store,
       builder: (context, _) {
-        final dark = store.theme == 'night';
-        final cs = ColorScheme.fromSeed(
-            seedColor: palettes[store.theme]!,
-            brightness: dark ? Brightness.dark : Brightness.light);
+        final theme = journalTheme(store.theme);
         return MaterialApp(
             title: 'Inkmory',
             debugShowCheckedModeBanner: false,
             locale: Locale(store.language),
             supportedLocales: const [Locale('zh'), Locale('en')],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
-            theme: ThemeData(
-                useMaterial3: true,
-                colorScheme: cs,
-                scaffoldBackgroundColor:
-                    dark ? const Color(0xff171e1c) : const Color(0xfff7f6f2),
-                cardTheme: CardThemeData(
-                    elevation: 0,
-                    margin: EdgeInsets.zero,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: BorderSide(
-                            color: cs.outlineVariant.withValues(alpha: .55))))),
+            theme: theme,
             home: error != null
                 ? Scaffold(
                     body: Center(
@@ -224,7 +213,7 @@ class _HomeState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Widget box(Widget child, {EdgeInsets padding = const EdgeInsets.all(22)}) =>
-      Card(child: Padding(padding: padding, child: child));
+      PaperCard(padding: padding, child: child);
   Widget heading(String title, String subtitle) => Padding(
       padding: const EdgeInsets.only(bottom: 24),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -243,16 +232,19 @@ class _HomeState extends State<HomePage> with WidgetsBindingObserver {
           },
           destinations: [
             NavigationDestination(
-                icon: const Icon(Icons.menu_book_outlined),
-                selectedIcon: const Icon(Icons.menu_book),
+                icon: const JournalIcon(JournalSymbol.book),
+                selectedIcon:
+                    const JournalIcon(JournalSymbol.book, selected: true),
                 label: t('单词', 'Words')),
             NavigationDestination(
-                icon: const Icon(Icons.calendar_month_outlined),
-                selectedIcon: const Icon(Icons.calendar_month),
+                icon: const JournalIcon(JournalSymbol.calendar),
+                selectedIcon:
+                    const JournalIcon(JournalSymbol.calendar, selected: true),
                 label: t('计划', 'Plans')),
             NavigationDestination(
-                icon: const Icon(Icons.person_outline),
-                selectedIcon: const Icon(Icons.person),
+                icon: const JournalIcon(JournalSymbol.person),
+                selectedIcon:
+                    const JournalIcon(JournalSymbol.person, selected: true),
                 label: t('我的', 'Me'))
           ]),
       body: SafeArea(
@@ -263,14 +255,12 @@ class _HomeState extends State<HomePage> with WidgetsBindingObserver {
                 child: Padding(
                     padding: const EdgeInsets.fromLTRB(22, 14, 22, 12),
                     child: Row(children: [
-                      CircleAvatar(
-                          backgroundColor: cs.primary,
-                          foregroundColor: cs.onPrimary,
-                          child: const Icon(Icons.eco_outlined)),
+                      const JournalIcon(JournalSymbol.brand,
+                          size: 48, label: 'Inkmory'),
                       const SizedBox(width: 12),
                       const Text('Inkmory',
                           style: TextStyle(
-                              fontFamily: 'serif',
+                              fontFamily: 'cursive',
                               fontSize: 25,
                               fontWeight: FontWeight.bold)),
                       const Spacer(),
@@ -406,12 +396,6 @@ class _HomeState extends State<HomePage> with WidgetsBindingObserver {
                     onPressed: stopAudio,
                     icon: const Icon(Icons.stop_circle_outlined))),
           table(),
-          Padding(
-              padding: const EdgeInsets.all(14),
-              child: Text(
-                  t('点击单词查看单词卡 · 横线上手写，停笔3秒自动识别',
-                      'Tap a word for its card · Write inline; pause 3s to recognize'),
-                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11)))
         ]))
       ]);
   Widget metric(String value, String label) =>
@@ -456,10 +440,7 @@ class _HomeState extends State<HomePage> with WidgetsBindingObserver {
                     },
                     icon: const Icon(Icons.close)),
                 filled: true,
-                fillColor: cs.surface,
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(13),
-                    borderSide: BorderSide(color: cs.outlineVariant)))),
+                fillColor: cs.surface)),
         Padding(
             padding: const EdgeInsets.only(top: 7),
             child: Text(
@@ -536,7 +517,7 @@ class _HomeState extends State<HomePage> with WidgetsBindingObserver {
       return Column(children: [
         Container(
             color: cs.surfaceContainerLow,
-            padding: const EdgeInsets.symmetric(vertical: 12),
+            padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(children: [
               SizedBox(
                   width: first,
@@ -554,7 +535,7 @@ class _HomeState extends State<HomePage> with WidgetsBindingObserver {
                   border: Border(
                       top: BorderSide(
                           color: cs.outlineVariant.withValues(alpha: .4)))),
-              padding: const EdgeInsets.symmetric(vertical: 13),
+              padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(children: [
                 SizedBox(
                     width: first,
@@ -590,8 +571,10 @@ class _HomeState extends State<HomePage> with WidgetsBindingObserver {
                                   store: s,
                                   controller: controller(w),
                                   enabled: !playing,
-                                  onChanged: () =>
-                                      setState(() => grades.remove(key)))),
+                                  onChanged: () {
+                                    if (grades.containsKey(key))
+                                      setState(() => grades.remove(key));
+                                  })),
                           if (grade != null)
                             Icon(grade ? Icons.check : Icons.close,
                                 color: grade ? Colors.green : Colors.red,

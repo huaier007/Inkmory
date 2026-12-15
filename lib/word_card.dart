@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'core.dart';
 
 class WordCardDialog extends StatefulWidget {
@@ -19,6 +20,47 @@ class _WordCardState extends State<WordCardDialog> {
   bool speaking = false;
   int request = 0;
   final scroll = ScrollController();
+  final List<String> history = [];
+  Future<void> pronounce(String text) async {
+    if (speaking) return;
+    setState(() {
+      speaking = true;
+      audioError = null;
+    });
+    try {
+      await s.service.speak(text, accent);
+    } catch (e) {
+      if (mounted) setState(() => audioError = e.toString());
+    } finally {
+      if (mounted) setState(() => speaking = false);
+    }
+  }
+
+  Widget inflections(Word entry) {
+    final labels = {
+      'p': t('过去式', 'Past'),
+      'd': t('过去分词', 'Past participle'),
+      'i': t('现在分词', 'Present participle'),
+      '3': t('三单', 'Third-person'),
+      's': t('复数', 'Plural'),
+      'r': t('比较级', 'Comparative'),
+      't': t('最高级', 'Superlative')
+    };
+    final items = (entry.data['exchange'] ?? '').toString().split('/').where(
+        (x) => x.contains(':') && !x.startsWith('0:') && !x.startsWith('1:'));
+    return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: items.map((x) {
+          final i = x.indexOf(':');
+          final word = x.substring(i + 1);
+          return ActionChip(
+              label: Text(
+                  '${labels[x.substring(0, i)] ?? x.substring(0, i)} · $word'),
+              onPressed: () => load(word));
+        }).toList());
+  }
+
   @override
   void initState() {
     super.initState();
@@ -34,6 +76,8 @@ class _WordCardState extends State<WordCardDialog> {
   }
 
   Future<void> load(String word) async {
+    if (result != null && wordKey(word) != wordKey(selected))
+      history.add(selected);
     final ticket = ++request;
     s.service.stop().catchError((_) {});
     setState(() {
@@ -85,12 +129,37 @@ class _WordCardState extends State<WordCardDialog> {
               Padding(
                   padding: const EdgeInsets.fromLTRB(24, 10, 12, 10),
                   child: Row(children: [
+                    if (history.isNotEmpty)
+                      IconButton(
+                          tooltip: t('返回上一个单词', 'Previous word'),
+                          icon: const Icon(Icons.arrow_back),
+                          onPressed: () {
+                            final previous = history.removeLast();
+                            result = null;
+                            load(previous);
+                          }),
                     Expanded(
                         child: Text(t('单词卡', 'Word card'),
                             style: TextStyle(
                                 color: Theme.of(context)
                                     .colorScheme
                                     .onSurfaceVariant))),
+                    IconButton(
+                        tooltip: t('复制单词和释义', 'Copy word and meaning'),
+                        onPressed: result == null
+                            ? null
+                            : () async {
+                                final data =
+                                    Map<String, dynamic>.from(result!['entry']);
+                                await Clipboard.setData(ClipboardData(
+                                    text:
+                                        '${data['word']}\n${dictionaryText(data['translation'])}'));
+                                if (mounted)
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                          content: Text(t('已复制', 'Copied'))));
+                              },
+                        icon: const Icon(Icons.copy_outlined)),
                     IconButton(
                         key: const ValueKey('close-word-card'),
                         tooltip: t('关闭', 'Close'),
@@ -248,7 +317,7 @@ class _WordCardState extends State<WordCardDialog> {
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
-                                            Text(entry.meaning,
+                                            SelectableText(entry.meaning,
                                                 style: const TextStyle(
                                                     height: 1.8)),
                                             if (dictionaryText(
@@ -258,7 +327,7 @@ class _WordCardState extends State<WordCardDialog> {
                                                   padding:
                                                       const EdgeInsets.only(
                                                           top: 13),
-                                                  child: Text(
+                                                  child: SelectableText(
                                                       dictionaryText(entry
                                                           .data['definition']),
                                                       style: TextStyle(
@@ -284,32 +353,8 @@ class _WordCardState extends State<WordCardDialog> {
                                   if ((entry.data['exchange'] ?? '')
                                       .toString()
                                       .isNotEmpty)
-                                    section(
-                                        t('词形变化', 'Inflections'),
-                                        Text(
-                                            (entry.data['exchange'] as String)
-                                                .split('/')
-                                                .where((x) =>
-                                                    !x.startsWith('0:') &&
-                                                    !x.startsWith('1:'))
-                                                .map((x) {
-                                              final i = x.indexOf(':');
-                                              if (i < 0) return x;
-                                              final labels = {
-                                                'p': t('过去式', 'Past'),
-                                                'd': t(
-                                                    '过去分词', 'Past participle'),
-                                                'i': t('现在分词',
-                                                    'Present participle'),
-                                                '3': t('三单', 'Third-person'),
-                                                's': t('复数', 'Plural'),
-                                                'r': t('比较级', 'Comparative'),
-                                                't': t('最高级', 'Superlative')
-                                              };
-                                              return '${labels[x.substring(0, i)] ?? x.substring(0, i)}: ${x.substring(i + 1)}';
-                                            }).join('  ·  '),
-                                            style:
-                                                const TextStyle(height: 1.8))),
+                                    section(t('词形变化', 'Inflections'),
+                                        inflections(entry)),
                                   section(
                                       t('常见搭配', 'Collocations'),
                                       extra['collocations'] == null
@@ -353,7 +398,19 @@ class _WordCardState extends State<WordCardDialog> {
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
-                                            Text(
+                                            if (extra['example'] != null)
+                                              TextButton.icon(
+                                                  onPressed: speaking
+                                                      ? null
+                                                      : () => pronounce(
+                                                          extra['example']
+                                                              .toString()),
+                                                  icon: const Icon(
+                                                      Icons.volume_up_outlined,
+                                                      size: 18),
+                                                  label: Text(t(
+                                                      '朗读例句', 'Read example'))),
+                                            SelectableText(
                                                 extra['example'] ??
                                                     t('此词暂无补充例句。',
                                                         'No supplementary example yet.'),

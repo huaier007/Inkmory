@@ -21,8 +21,14 @@ class InlineInk extends StatefulWidget {
   State<InlineInk> createState() => _InlineInkState();
 }
 
+class _InkRepaint extends ChangeNotifier {
+  void refresh() => notifyListeners();
+}
+
 class _InlineInkState extends State<InlineInk> {
   final List<List<Offset>> strokes = [];
+  final List<Path> paths = [];
+  final inkRepaint = _InkRepaint();
   final List<List<Map<String, num>>> points = [];
   Timer? timer;
   int revision = 0;
@@ -33,6 +39,7 @@ class _InlineInkState extends State<InlineInk> {
   void dispose() {
     timer?.cancel();
     revision++;
+    inkRepaint.dispose();
     super.dispose();
   }
 
@@ -54,6 +61,8 @@ class _InlineInkState extends State<InlineInk> {
       widget.onChanged();
       setState(() {
         strokes.clear();
+        paths.clear();
+        inkRepaint.refresh();
         points.clear();
         error = null;
       });
@@ -67,6 +76,12 @@ class _InlineInkState extends State<InlineInk> {
   }
 
   void add(PointerEvent e) {
+    if (strokes.last.isNotEmpty) {
+      final previous = strokes.last.last;
+      final middle = (previous + e.localPosition) / 2;
+      paths.last
+          .quadraticBezierTo(previous.dx, previous.dy, middle.dx, middle.dy);
+    }
     strokes.last.add(e.localPosition);
     points.last.add({
       'x': e.localPosition.dx,
@@ -77,113 +92,158 @@ class _InlineInkState extends State<InlineInk> {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-      height: 82,
-      child: Column(children: [
-        Expanded(
-            child: RawGestureDetector(
-                gestures: {
-              EagerGestureRecognizer:
-                  GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
-                      () => EagerGestureRecognizer(supportedDevices: {
-                            PointerDeviceKind.stylus,
-                            PointerDeviceKind.invertedStylus
-                          }),
-                      (_) {})
-            },
-                child: Listener(
-                    onPointerDown: (e) {
-                      if (!widget.enabled ||
-                          pointer != null ||
-                          (e.kind != PointerDeviceKind.stylus &&
-                              e.kind != PointerDeviceKind.invertedStylus))
-                        return;
-                      timer?.cancel();
-                      revision++;
-                      pointer = e.pointer;
-                      setState(() {
-                        if (points.isEmpty) widget.controller.clear();
-                        error = null;
-                        strokes.add([]);
-                        points.add([]);
-                        add(e);
-                      });
-                    },
-                    onPointerMove: (e) {
-                      if (e.pointer == pointer) setState(() => add(e));
-                    },
-                    onPointerUp: (e) {
-                      if (e.pointer != pointer) return;
-                      add(e);
-                      pointer = null;
-                      timer = Timer(const Duration(seconds: 3), recognize);
-                    },
-                    onPointerCancel: (e) {
-                      if (e.pointer != pointer) return;
-                      pointer = null;
-                      strokes.removeLast();
-                      points.removeLast();
-                      setState(() {});
-                      if (points.isNotEmpty)
-                        timer = Timer(const Duration(seconds: 3), recognize);
-                    },
-                    child: CustomPaint(
-                        painter: _InkPainter(
-                            strokes, Theme.of(context).colorScheme.onSurface),
-                        child: Container(
-                            alignment: Alignment.centerLeft,
-                            decoration: BoxDecoration(
-                                border: Border(
-                                    bottom: BorderSide(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .outlineVariant))),
-                            child: points.isEmpty
-                                ? Text(
-                                    widget.controller.text.isEmpty
-                                        ? widget.store.tr('在横线上手写，停笔3秒识别',
-                                            'Write here; pause 3s to recognize')
-                                        : widget.controller.text,
-                                    style: TextStyle(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onSurfaceVariant,
-                                        fontSize: 13))
-                                : null))))),
-        if (busy)
-          Text(widget.store.tr('识别中…', 'Recognizing…'),
-              style: const TextStyle(fontSize: 10)),
-        if (error != null)
-          GestureDetector(
-              onTap: busy ? null : recognize,
-              child: Text(error!,
-                  style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                      fontSize: 10))),
-        if (points.isNotEmpty || widget.controller.text.isNotEmpty)
-          Align(
-              alignment: Alignment.centerRight,
-              child: GestureDetector(
-                  onTap: () {
-                    timer?.cancel();
-                    revision++;
-                    pointer = null;
-                    setState(() {
-                      strokes.clear();
-                      points.clear();
-                      widget.controller.clear();
-                      error = null;
-                    });
-                    widget.onChanged();
+      height:
+          64 + (MediaQuery.textScalerOf(context).scale(11) - 11).clamp(0, 40),
+      child: Stack(children: [
+        Positioned.fill(
+            right: 56,
+            child: Column(children: [
+              Expanded(
+                  child: RawGestureDetector(
+                      gestures: {
+                    EagerGestureRecognizer:
+                        GestureRecognizerFactoryWithHandlers<
+                                EagerGestureRecognizer>(
+                            () => EagerGestureRecognizer(supportedDevices: {
+                                  PointerDeviceKind.stylus,
+                                  PointerDeviceKind.invertedStylus
+                                }),
+                            (_) {})
                   },
-                  child: Text(widget.store.tr('重写', 'Rewrite'),
-                      style: const TextStyle(fontSize: 11))))
+                      child: Listener(
+                          onPointerDown: (e) {
+                            if (!widget.enabled ||
+                                pointer != null ||
+                                (e.kind != PointerDeviceKind.stylus &&
+                                    e.kind != PointerDeviceKind.invertedStylus))
+                              return;
+                            timer?.cancel();
+                            revision++;
+                            pointer = e.pointer;
+                            setState(() {
+                              if (points.isEmpty) widget.controller.clear();
+                              error = null;
+                              strokes.add([]);
+                              paths.add(Path()
+                                ..moveTo(
+                                    e.localPosition.dx, e.localPosition.dy));
+                              points.add([]);
+                              add(e);
+                            });
+                            inkRepaint.refresh();
+                          },
+                          onPointerMove: (e) {
+                            if (e.pointer == pointer) {
+                              add(e);
+                              inkRepaint.refresh();
+                            }
+                          },
+                          onPointerUp: (e) {
+                            if (e.pointer != pointer) return;
+                            add(e);
+                            paths.last
+                                .lineTo(e.localPosition.dx, e.localPosition.dy);
+                            inkRepaint.refresh();
+                            pointer = null;
+                            timer =
+                                Timer(const Duration(seconds: 3), recognize);
+                          },
+                          onPointerCancel: (e) {
+                            if (e.pointer != pointer) return;
+                            pointer = null;
+                            strokes.removeLast();
+                            paths.removeLast();
+                            inkRepaint.refresh();
+                            points.removeLast();
+                            setState(() {});
+                            if (points.isNotEmpty)
+                              timer =
+                                  Timer(const Duration(seconds: 3), recognize);
+                          },
+                          child: RepaintBoundary(
+                              child: CustomPaint(
+                                  key: const ValueKey('ink-paint'),
+                                  painter: _InkPainter(
+                                      paths,
+                                      strokes,
+                                      inkRepaint,
+                                      Theme.of(context).colorScheme.onSurface),
+                                  child: Container(
+                                      key: const ValueKey('ink-baseline'),
+                                      alignment: Alignment.bottomLeft,
+                                      padding: const EdgeInsets.only(bottom: 4),
+                                      decoration: BoxDecoration(
+                                          border: Border(
+                                              bottom: BorderSide(
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .outlineVariant))),
+                                      child: points.isEmpty
+                                          ? Text(
+                                              widget.controller.text.isEmpty
+                                                  ? ''
+                                                  : widget.controller.text,
+                                              style: TextStyle(
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
+                                                  fontSize: 13))
+                                          : null)))))),
+              SizedBox(
+                  height: 16 +
+                      (MediaQuery.textScalerOf(context).scale(11) - 11)
+                          .clamp(0, 40),
+                  child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: busy
+                          ? Text(widget.store.tr('识别中…', 'Recognizing…'),
+                              style: const TextStyle(fontSize: 10))
+                          : error != null
+                              ? GestureDetector(
+                                  onTap: recognize,
+                                  child: Text(error!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .error,
+                                          fontSize: 10)))
+                              : const SizedBox()))
+            ])),
+        Positioned(
+            right: 0,
+            bottom: 0,
+            width: 52,
+            height: 44,
+            child: TextButton(
+                onPressed: points.isEmpty && widget.controller.text.isEmpty
+                    ? null
+                    : () {
+                        timer?.cancel();
+                        revision++;
+                        pointer = null;
+                        setState(() {
+                          strokes.clear();
+                          paths.clear();
+                          inkRepaint.refresh();
+                          points.clear();
+                          widget.controller.clear();
+                          error = null;
+                        });
+                        widget.onChanged();
+                      },
+                child: Text(widget.store.tr('重写', 'Rewrite'),
+                    style: const TextStyle(fontSize: 11))))
       ]));
 }
 
 class _InkPainter extends CustomPainter {
+  final List<Path> paths;
   final List<List<Offset>> strokes;
   final Color color;
-  _InkPainter(this.strokes, this.color);
+  _InkPainter(this.paths, this.strokes, Listenable repaint, this.color)
+      : super(repaint: repaint);
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
@@ -191,14 +251,20 @@ class _InkPainter extends CustomPainter {
     final p = Paint()
       ..color = color
       ..strokeWidth = 2
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
       ..strokeCap = StrokeCap.round;
-    for (final s in strokes) {
-      if (s.length == 1) canvas.drawCircle(s.first, 1, p);
-      for (int i = 1; i < s.length; i++) canvas.drawLine(s[i - 1], s[i], p);
+    for (int i = 0; i < paths.length; i++) {
+      if (strokes[i].length == 1) {
+        canvas.drawCircle(strokes[i].first, 1, Paint()..color = color);
+      } else {
+        canvas.drawPath(paths[i], p);
+      }
     }
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _InkPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _InkPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.paths != paths;
 }

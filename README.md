@@ -1,6 +1,11 @@
 # Inkmory
 
-Flutter 0.3.0 application for handwriting dictation on Android tablets.
+Flutter 0.4.3 application for handwriting dictation on Android tablets.
+
+The UI follows a warm paper-journal direction inspired by PawMate's UI guide.
+Design tokens/components, deterministic crayon icons and preview instructions
+are documented in `lib/design/README.md`. The Android adaptive launcher icon
+uses the same book-and-pen artwork as the in-app mark.
 
 ## Application
 
@@ -22,6 +27,11 @@ Flutter 0.3.0 application for handwriting dictation on Android tablets.
   No handwriting dialog opens. Continuing a stroke cancels the pending timer;
   stale recognition results cannot overwrite newer ink. Fingers scroll the list.
   Failed recognition retains ink for retry; Rewrite clears the current answer.
+  The shortened underline and the right-side Rewrite action have fixed slots;
+  recognition status never takes height away from the writing area.
+  Pen moves update an isolated ink layer with incremental smooth paths, without
+  rebuilding the writing widget. Original samples are retained for recognition.
+  Crayon border drawing commands use a bounded cache to avoid recomputing grain.
   Legacy native canvas notes remain stored separately.
 - Responsive constrained-width layouts; calendar/chart switch from side-by-side
   to stacked, toolbars wrap, dialogs scroll independently, and rotation preserves
