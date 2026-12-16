@@ -1,13 +1,174 @@
 // ignore_for_file: deprecated_member_use
 import 'dart:convert';
+import 'dart:async';
+import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inkmory/main.dart';
 import 'package:inkmory/core.dart';
 import 'package:inkmory/word_card.dart';
 
+class HeldSpeechService extends NativeService {
+  Completer<void>? playback;
+  @override
+  Future<void> speak(String word, String accent) {
+    playback = Completer<void>();
+    return playback!.future;
+  }
+
+  @override
+  Future<void> stop() async {
+    if (playback != null && !playback!.isCompleted) playback!.complete();
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('browse mistakes in Plans and choose a study round in Words',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1280);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final s = StudyStore();
+    await s.initialize(jsonEncode({
+      'sample': [
+        {'word': 'today', 'translation': 'sample'}
+      ],
+      'supplements': {}
+    }));
+    s.language = 'en';
+    for (final name in ['alpha', 'beta', 'gamma']) {
+      s.answer(null, Word(name, 'definition'), false);
+    }
+    await tester.pumpWidget(InkmoryApp(store: s));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(NavigationDestination).at(1));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Mistake book'));
+    await tester.tap(find.text('Mistake book'));
+    await tester.pumpAndSettle();
+    expect(find.text('definition'), findsNWidgets(3));
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        1);
+    await tester.tap(find.byType(NavigationDestination).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Recall'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mistake practice'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '4');
+    await tester.pumpAndSettle();
+    expect(find.text('Enter 1 to 3'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), '2');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start studying'));
+    await tester.pumpAndSettle();
+    expect(find.text('definition'), findsNWidgets(2));
+    expect(find.text('Meaning'), findsNWidgets(2));
+    expect(find.byKey(const ValueKey('ink-baseline')), findsNothing);
+    expect(s.mistakes.length, 3);
+    await tester.pumpWidget(const SizedBox());
+    await s.persist();
+  });
+  testWidgets('dictation accepts ink and Study restores the clear word list',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1280);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final native = HeldSpeechService();
+    final s = StudyStore(service: native);
+    await s.initialize(jsonEncode({
+      'sample': [
+        {'word': 'test', 'translation': 'meaning'}
+      ],
+      'supplements': {}
+    }));
+    s.language = 'en';
+    await tester.pumpWidget(InkmoryApp(store: s));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Recall'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Study'));
+    await tester.pumpAndSettle();
+    expect(find.text('Meaning'), findsNWidgets(2));
+    expect(find.text('test'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ink-baseline')), findsNothing);
+    await tester.tap(find.text('Dictation'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, '15'));
+    await tester.tap(find.widgetWithText(ChoiceChip, '1'));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '15'))
+            .selected,
+        isTrue);
+    expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '1'))
+            .selected,
+        isTrue);
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    expect(native.playback?.isCompleted, isFalse);
+    expect(find.text('Dictation answer'), findsOneWidget);
+    final pen = await tester.startGesture(
+        tester.getTopLeft(find.byKey(const ValueKey('ink-baseline')).first) +
+            const Offset(10, 10),
+        kind: PointerDeviceKind.stylus);
+    await pen.moveBy(const Offset(20, 5));
+    await pen.up();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check), findsOneWidget);
+    await tester.tap(find.text('Study'));
+    await tester.pumpAndSettle();
+    expect(native.playback?.isCompleted, isTrue);
+    expect(find.byKey(const ValueKey('ink-baseline')), findsNothing);
+    await tester.tap(find.text('Recall'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your answer'), findsOneWidget);
+    expect(find.byIcon(Icons.graphic_eq), findsNothing);
+    expect(find.byIcon(Icons.check), findsNothing);
+    final line = find.byKey(const ValueKey('ink-baseline')).first;
+    expect(
+        find.descendant(of: line, matching: find.text('test')), findsNothing);
+    final retry = await tester.startGesture(tester.getCenter(line),
+        kind: PointerDeviceKind.stylus);
+    await retry.moveBy(const Offset(12, 4));
+    await retry.up();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check), findsOneWidget);
+    await tester.tap(find.text('Recall'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check), findsNothing);
+    expect(
+        find.descendant(of: line, matching: find.text('test')), findsNothing);
+    final nextPen = await tester.startGesture(tester.getCenter(line),
+        kind: PointerDeviceKind.stylus);
+    await nextPen.moveBy(const Offset(12, 4));
+    await nextPen.up();
+    await tester.pump();
+    await tester.tap(find.text('Dictation'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check), findsNothing);
+    expect(
+        find.descendant(of: line, matching: find.text('test')), findsNothing);
+    expect(s.active!.memory['test'], isNotNull);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await s.persist();
+  });
   setUp(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(NativeService.channel, (call) async {
@@ -29,7 +190,13 @@ void main() {
           },
           'lemmas': []
         };
-      if (call.method == 'dictionarySearch') return [];
+      if (call.method == 'recognizePoints') return ['test'];
+      if (call.method == 'dictionarySearch')
+        return List.generate(
+            20,
+            (i) => {
+                  'entry': {'word': 'result$i', 'translation': 'meaning'}
+                });
       return null;
     });
   });
@@ -157,6 +324,83 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await s.persist();
   });
+  testWidgets(
+      'theme updates, search floats, and inline answer grades automatically',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1280);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final s = StudyStore();
+    await s.initialize(jsonEncode({
+      'sample': [
+        {'word': 'test', 'translation': 'meaning'}
+      ],
+      'supplements': {}
+    }));
+    s.language = 'en';
+    await tester.pumpWidget(InkmoryApp(store: s));
+    await tester.pumpAndSettle();
+    final original =
+        tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor;
+    final oldColor =
+        Theme.of(tester.element(find.byType(Scaffold))).scaffoldBackgroundColor;
+    s.theme = 'blue';
+    s.changed();
+    await tester.pumpAndSettle();
+    expect(
+        Theme.of(tester.element(find.byType(Scaffold))).scaffoldBackgroundColor,
+        isNot(oldColor));
+    expect(original, isNull);
+    expect(find.text(s.active!.name), findsNothing);
+    final tablePosition = tester.getTopLeft(find.text('Meaning').first);
+    await tester.enterText(find.byType(TextField).first, 'test');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.text('result0'), findsOneWidget);
+    final frame = find.byKey(const ValueKey('search-frame'));
+    final bounds = tester.getRect(frame);
+    expect(bounds.height, lessThanOrEqualTo(1280 * .35));
+    final scroll = tester
+        .state<ScrollableState>(
+            find.descendant(of: frame, matching: find.byType(Scrollable)))
+        .position;
+    expect(scroll.maxScrollExtent, greaterThan(0));
+    for (final fraction in [.5, 1.0]) {
+      scroll.jumpTo(scroll.maxScrollExtent * fraction);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(frame), bounds);
+    }
+    expect(find.text('result19').hitTestable(), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Meaning').first), tablePosition);
+    await tester.tap(find.text('result19'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('close-word-card')));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(
+        tester
+            .widget<TextField>(find.byType(TextField).first)
+            .focusNode!
+            .hasFocus,
+        isFalse);
+    expect(find.text('result0'), findsNothing);
+    await tester.tap(find.text('Recall'));
+    await tester.pumpAndSettle();
+    final pen = await tester.startGesture(
+        tester.getTopLeft(find.byKey(const ValueKey('ink-baseline')).first) +
+            const Offset(10, 10),
+        kind: PointerDeviceKind.stylus);
+    await pen.moveBy(const Offset(20, 5));
+    await pen.up();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check), findsOneWidget);
+    expect(s.active!.memory['test'], isNotNull);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await s.persist();
+  });
   testWidgets('daily goal dialog fits landscape with on-screen keyboard',
       (tester) async {
     tester.view.devicePixelRatio = 1;
@@ -173,7 +417,10 @@ void main() {
     }));
     await tester.pumpWidget(InkmoryApp(store: s));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(s.active!.name));
+    await tester.tap(find.byType(NavigationDestination).at(1));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('\u8c03\u6574\u6570\u91cf').first);
+    await tester.tap(find.text('\u8c03\u6574\u6570\u91cf').first);
     await tester.pumpAndSettle();
     tester.view.viewInsets = const FakeViewPadding(bottom: 350);
     await tester.pumpAndSettle();

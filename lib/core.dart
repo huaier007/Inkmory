@@ -194,6 +194,18 @@ class StudyStore extends ChangeNotifier {
   }
 
   int learned(Plan plan) => plan.memory.length;
+  ({int done, int total}) reviewProgress(Plan plan) {
+    final day = today;
+    final newWords = plan.lessons[day]?.toSet() ?? <String>{};
+    final done = plan.memory.entries
+        .where((entry) =>
+            entry.value['last'] == day &&
+            !newWords.contains(entry.key) &&
+            !familiar.containsKey(entry.key))
+        .length;
+    return (done: done, total: done + due(plan).length);
+  }
+
   int remainingDays(Plan plan) => ((plan.words
               .where((w) =>
                   !plan.memory.containsKey(wordKey(w.word)) &&

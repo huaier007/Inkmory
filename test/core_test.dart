@@ -37,6 +37,25 @@ void main() {
   final sample = List.generate(105, (i) => Word('word$i', '含义 $i'));
   String asset() => jsonEncode(
       {'sample': sample.map((w) => w.toJson()).toList(), 'supplements': {}});
+  test('daily reviews count overdue attempts once and exclude new words',
+      () async {
+    int day = 22000;
+    final s = StudyStore(service: MemoryService(), clock: () => day);
+    await s.initialize(asset());
+    final p = s.active!, first = s.ensureLesson(p);
+    s.answer(p, first[0], true);
+    s.answer(p, first[1], true);
+    expect(s.reviewProgress(p), (done: 0, total: 0));
+    day += 3;
+    s.answer(p, s.ensureLesson(p).first, true);
+    expect(s.reviewProgress(p), (done: 0, total: 2));
+    s.answer(p, first[0], false);
+    s.answer(p, first[0], true);
+    expect(s.reviewProgress(p), (done: 1, total: 2));
+    s.answer(p, first[1], true);
+    expect(s.reviewProgress(p), (done: 2, total: 2));
+    await s.persist();
+  });
   test('quota bounds, locked submissions, persistence and familiar exclusion',
       () async {
     final native = MemoryService();

@@ -28,11 +28,20 @@ ThemeData journalTheme(String name) {
     'night' => JournalColors.lavender,
     _ => JournalColors.mint
   };
+  final paper = switch (name) {
+    'blue' => const Color(0xffeaf4fb),
+    'rose' => const Color(0xffffedef),
+    'sand' => const Color(0xfffff0d5),
+    'night' => const Color(0xff211e1c),
+    _ => const Color(0xffeff7ee)
+  };
   final cs = ColorScheme.fromSeed(
           seedColor: accent,
           brightness: dark ? Brightness.dark : Brightness.light)
       .copyWith(
-          surface: dark ? const Color(0xff292522) : const Color(0xfffffcf4),
+          surface: dark
+              ? const Color(0xff292522)
+              : Color.lerp(paper, Colors.white, .5)!,
           onSurface: dark ? const Color(0xfffff1da) : JournalColors.ink,
           primary: dark
               ? accent
@@ -52,8 +61,7 @@ ThemeData journalTheme(String name) {
   return ThemeData(
       useMaterial3: true,
       colorScheme: cs,
-      scaffoldBackgroundColor:
-          dark ? const Color(0xff211e1c) : JournalColors.paper,
+      scaffoldBackgroundColor: paper,
       textTheme: TextTheme(
           headlineSmall:
               TextStyle(fontWeight: FontWeight.w800, color: cs.onSurface),
@@ -68,7 +76,7 @@ ThemeData journalTheme(String name) {
           backgroundColor: cs.surface,
           shape: journalShape.copyWith(side: border)),
       navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: dark ? cs.surface : JournalColors.paper,
+          backgroundColor: paper,
           indicatorColor: accent.withValues(alpha: .55),
           elevation: 0,
           labelTextStyle: WidgetStatePropertyAll(TextStyle(
